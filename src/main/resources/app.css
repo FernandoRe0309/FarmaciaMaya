@@ -1,0 +1,116 @@
+/* Estilo minimalista y claro, pensado para usarse muchas horas en el mostrador */
+.root {
+    -fx-font-family: "Ubuntu Sans", "Segoe UI", "Noto Sans", sans-serif;
+    -fx-font-size: 14px;
+    -fx-base: #f6f7f9;
+    -fx-background-color: #f6f7f9;
+    -fx-accent: #0f766e;
+    -fx-focus-color: #0f766e;
+    -fx-faint-focus-color: #0f766e22;
+}
+
+.topbar {
+    -fx-padding: 10 20;
+    -fx-background-color: white;
+    -fx-border-color: transparent transparent #e5e7eb transparent;
+}
+
+.brand {
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0f766e;
+}
+
+.page {
+    -fx-padding: 16 20;
+}
+
+.card {
+    -fx-background-color: white;
+    -fx-background-radius: 12;
+    -fx-padding: 32;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.08), 24, 0, 0, 4);
+}
+
+.title {
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #111827;
+}
+
+.section {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #374151;
+}
+
+.muted {
+    -fx-text-fill: #6b7280;
+}
+
+.error {
+    -fx-text-fill: #b91c1c;
+}
+
+.button {
+    -fx-background-radius: 6;
+    -fx-padding: 6 14;
+}
+
+.button.primary {
+    -fx-base: #0f766e;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.text-field, .password-field, .choice-box, .spinner, .date-picker {
+    -fx-background-radius: 6;
+}
+
+.search {
+    -fx-font-size: 16px;
+    -fx-padding: 10;
+}
+
+.totals {
+    -fx-padding: 14 20;
+    -fx-background-color: white;
+    -fx-border-color: #e5e7eb transparent transparent transparent;
+}
+
+.totals .button {
+    -fx-font-size: 16px;
+    -fx-padding: 10 22;
+}
+
+.total {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #111827;
+}
+
+.table-view {
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+}
+
+.table-cell.num {
+    -fx-alignment: CENTER-RIGHT;
+}
+
+.table-row-cell:low-stock {
+    -fx-background-color: #fef3c7;
+}
+
+.table-row-cell:expiring {
+    -fx-background-color: #fee2e2;
+}
+
+.table-row-cell:low-stock:selected,
+.table-row-cell:expiring:selected {
+    -fx-background-color: -fx-selection-bar;
+}
+
+.tab-pane > .tab-header-area {
+    -fx-padding: 6 16 0 16;
+}
