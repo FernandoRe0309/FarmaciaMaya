@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Farmacia Maya
+GenericName=Punto de venta
+Comment=Punto de venta e inventario de Farmacia Maya
+Exec=/opt/farmacia-maya/bin/farmacia-maya
+Icon=/opt/farmacia-maya/lib/farmacia-maya.png
+Terminal=false
+Type=Application
+Categories=Office;Finance;
+StartupWMClass=com.farmaciamaya.Launcher

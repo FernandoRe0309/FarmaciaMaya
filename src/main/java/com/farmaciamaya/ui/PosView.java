@@ -3,21 +3,24 @@ package com.farmaciamaya.ui;
 import com.farmaciamaya.model.Cart;
 import com.farmaciamaya.model.Money;
 import com.farmaciamaya.model.Product;
+import com.farmaciamaya.model.Reports.CashCount;
 import com.farmaciamaya.model.SaleReceipt;
 import com.farmaciamaya.model.User;
 import com.farmaciamaya.service.AppException;
 import com.farmaciamaya.service.InventoryService;
+import com.farmaciamaya.service.ReportService;
 import com.farmaciamaya.service.SalesService;
 import javafx.application.Platform;
+import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -39,6 +42,7 @@ public final class PosView extends BorderPane {
     private final User cashier;
     private final InventoryService inventory;
     private final SalesService sales;
+    private final ReportService reports;
     private final Cart cart = new Cart();
 
     private final TextField search = new TextField();
@@ -50,10 +54,11 @@ public final class PosView extends BorderPane {
     private final Label change = new Label();
     private final TextField paid = new TextField();
 
-    public PosView(User cashier, InventoryService inventory, SalesService sales) {
+    public PosView(User cashier, InventoryService inventory, SalesService sales, ReportService reports) {
         this.cashier = cashier;
         this.inventory = inventory;
         this.sales = sales;
+        this.reports = reports;
         getStyleClass().add("page");
 
         setCenter(buildCenter());
@@ -179,10 +184,12 @@ public final class PosView extends BorderPane {
         Button charge = new Button("Cobrar  (F12)");
         charge.getStyleClass().add("primary");
         charge.setOnAction(e -> checkout());
+        Button cashCount = new Button("Corte de caja");
+        cashCount.setOnAction(e -> showCashCount());
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox bar = new HBox(32, grid, payment, spacer, cancel, charge);
+        HBox bar = new HBox(32, grid, payment, spacer, cashCount, cancel, charge);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("totals");
         return bar;
@@ -313,17 +320,33 @@ public final class PosView extends BorderPane {
         refreshCart(-1);
     }
 
-    private static void showReceipt(SaleReceipt receipt) {
-        TextArea text = new TextArea(receipt.toText());
-        text.setEditable(false);
-        text.setStyle("-fx-font-family: 'monospace'; -fx-font-size: 13px;");
-        text.setPrefColumnCount(42);
-        text.setPrefRowCount(Math.min(30, receipt.toText().split("\n").length + 1));
+    private void showReceipt(SaleReceipt receipt) {
+        showPrintable("Venta registrada", "Cambio: " + Money.format(receipt.changeCents()), receipt.toText());
+    }
 
-        Alert alert = new Alert(Alert.AlertType.INFORMATION, null, ButtonType.OK);
-        alert.setTitle("Venta registrada");
-        alert.setHeaderText("Cambio: " + Money.format(receipt.changeCents()));
-        alert.getDialogPane().setContent(text);
+    private void showCashCount() {
+        Dialogs.guard(() -> {
+            CashCount count = reports.cashCount(cashier, reports.today());
+            String header = count.summary().salesCount() == 0
+                    ? "Hoy no has registrado ventas."
+                    : count.summary().salesCount() + " ventas · Efectivo esperado: "
+                    + Money.format(count.summary().totalCents());
+            showPrintable("Corte de caja", header, count.toText());
+        });
+    }
+
+    /** Muestra un texto de ticket o corte con la opción de imprimirlo. */
+    private void showPrintable(String title, String header, String text) {
+        ButtonType print = new ButtonType("Imprimir", ButtonBar.ButtonData.LEFT);
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, null, print, ButtonType.OK);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        alert.getDialogPane().setContent(Printing.preview(text));
+        // Imprimir sin cerrar el diálogo, por si se necesita una segunda copia
+        alert.getDialogPane().lookupButton(print).addEventFilter(ActionEvent.ACTION, e -> {
+            Printing.print(text, getScene().getWindow());
+            e.consume();
+        });
         alert.showAndWait();
     }
 }

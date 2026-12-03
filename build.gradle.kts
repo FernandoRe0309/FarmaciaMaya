@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "com.farmaciamaya"
-version = "0.1.0"
+version = "0.2.0"
 
 repositories {
     mavenCentral()
@@ -47,4 +47,50 @@ tasks.named<JavaExec>("run") {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+// Paquete .deb con Java incluido: ./gradlew packageDeb  →  build/dist/farmacia-maya_<versión>_amd64.deb
+// Se instala en /opt/farmacia-maya y agrega "Farmacia Maya" al menú de aplicaciones.
+tasks.register<Exec>("packageDeb") {
+    group = "distribution"
+    description = "Genera el instalador .deb para Linux con jpackage"
+    dependsOn(tasks.installDist)
+
+    val libDir = layout.buildDirectory.dir("install/${project.name}/lib")
+    val distDir = layout.buildDirectory.dir("dist")
+    val icon = layout.projectDirectory.file("src/main/resources/icons/farmacia-maya.png")
+    val resources = layout.projectDirectory.dir("src/packaging/linux")
+    val jpackage = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        .map { it.metadata.installationPath.file("bin/jpackage").asFile.absolutePath }
+    val mainJar = tasks.jar.flatMap { it.archiveFileName }
+    val appVersion = project.version.toString()
+
+    inputs.dir(libDir)
+    outputs.dir(distDir)
+    doFirst {
+        distDir.get().asFile.apply { deleteRecursively(); mkdirs() }
+        executable = jpackage.get()
+    }
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(
+            "--type", "deb",
+            "--name", "farmacia-maya",
+            "--app-version", appVersion,
+            "--vendor", "Farmacia Maya",
+            "--description", "Punto de venta e inventario de Farmacia Maya",
+            "--input", libDir.get().asFile.absolutePath,
+            "--main-jar", mainJar.get(),
+            "--main-class", "com.farmaciamaya.Launcher",
+            "--icon", icon.asFile.absolutePath,
+            "--dest", distDir.get().asFile.absolutePath,
+            "--resource-dir", resources.asFile.absolutePath,
+            "--java-options", "-Xmx512m",
+            // Solo los módulos que usan JavaFX, SQLite y la app; jdk.localedata da el formato de pesos mexicanos
+            "--add-modules", "java.base,java.desktop,java.logging,java.sql,java.xml,jdk.unsupported,jdk.localedata,jdk.charsets",
+            "--jlink-options", "--strip-debug --no-header-files --no-man-pages",
+            "--linux-shortcut",
+            "--linux-menu-group", "Office",
+            "--linux-app-category", "misc",
+        )
+    })
 }

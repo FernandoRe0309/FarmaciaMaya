@@ -89,6 +89,18 @@
     -fx-text-fill: #111827;
 }
 
+.kpis {
+    -fx-padding: 14 20;
+    -fx-background-color: white;
+    -fx-background-radius: 8;
+}
+
+.kpi {
+    -fx-font-size: 24px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #111827;
+}
+
 .table-view {
     -fx-background-radius: 8;
     -fx-border-radius: 8;
