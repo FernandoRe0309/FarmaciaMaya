@@ -46,7 +46,9 @@ public final class InventoryService {
         String sql = "SELECT " + PRODUCT_COLUMNS + ", "
                 + " COALESCE(SUM(CASE WHEN l.expiry_date >= ? THEN l.quantity END), 0) AS stock,"
                 + " MIN(CASE WHEN l.expiry_date >= ? AND l.quantity > 0 THEN l.expiry_date END) AS next_expiry,"
-                + " COALESCE(SUM(CASE WHEN l.expiry_date < ? THEN l.quantity END), 0) AS expired"
+                + " COALESCE(SUM(CASE WHEN l.expiry_date < ? THEN l.quantity END), 0) AS expired,"
+                + " (SELECT lc.unit_cost_cents FROM lots lc WHERE lc.product_id = p.id AND lc.unit_cost_cents IS NOT NULL"
+                + "  ORDER BY lc.received_at DESC, lc.id DESC LIMIT 1) AS last_cost"
                 + " FROM products p LEFT JOIN lots l ON l.product_id = p.id"
                 + " WHERE p.active = 1 AND (? = '' OR p.name LIKE ? OR p.active_ingredient LIKE ? OR p.barcode = ?)"
                 + " GROUP BY p.id ORDER BY p.name COLLATE NOCASE";
@@ -63,11 +65,14 @@ public final class InventoryService {
                     List<ProductStock> result = new ArrayList<>();
                     while (rs.next()) {
                         String nextExpiry = rs.getString("next_expiry");
+                        long lastCost = rs.getLong("last_cost");
+                        Long lastCostOrNull = rs.wasNull() ? null : lastCost;
                         result.add(new ProductStock(
                                 mapProduct(rs),
                                 rs.getInt("stock"),
                                 nextExpiry == null ? null : LocalDate.parse(nextExpiry),
-                                rs.getInt("expired")));
+                                rs.getInt("expired"),
+                                lastCostOrNull));
                     }
                     return result;
                 }
@@ -176,12 +181,14 @@ public final class InventoryService {
         }
         return db.inTransaction(c -> {
             try (PreparedStatement ps = c.prepareStatement(
-                    "INSERT INTO lots (product_id, lot_number, expiry_date, quantity) VALUES (?, ?, ?, ?)",
+                    "INSERT INTO lots (product_id, lot_number, expiry_date, quantity, received_quantity)"
+                            + " VALUES (?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS)) {
                 ps.setLong(1, productId);
                 ps.setString(2, cleanLot);
                 ps.setString(3, expiryDate.toString());
                 ps.setInt(4, quantity);
+                ps.setInt(5, quantity);
                 ps.executeUpdate();
                 return new Lot(Database.generatedId(ps), productId, cleanLot, expiryDate, quantity);
             }

@@ -3,7 +3,9 @@ package com.farmaciamaya.ui;
 import com.farmaciamaya.model.Lot;
 import com.farmaciamaya.model.Money;
 import com.farmaciamaya.model.ProductStock;
+import com.farmaciamaya.model.User;
 import com.farmaciamaya.service.InventoryService;
+import com.farmaciamaya.service.PurchaseService;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
@@ -33,12 +35,16 @@ public final class InventoryView extends BorderPane {
     private static final PseudoClass EXPIRING = PseudoClass.getPseudoClass("expiring");
 
     private final InventoryService inventory;
+    private final PurchaseService purchases;
+    private final User user;
     private final TextField filter = new TextField();
     private final TableView<ProductStock> table = new TableView<>();
     private final Label summary = new Label();
 
-    public InventoryView(InventoryService inventory) {
+    public InventoryView(InventoryService inventory, PurchaseService purchases, User user) {
         this.inventory = inventory;
+        this.purchases = purchases;
+        this.user = user;
         getStyleClass().add("page");
 
         filter.setPromptText("Filtrar por nombre, sustancia activa o código");
@@ -50,7 +56,7 @@ public final class InventoryView extends BorderPane {
         add.setOnAction(e -> editProduct(null));
         Button edit = new Button("Editar");
         edit.setOnAction(e -> editProduct(table.getSelectionModel().getSelectedItem()));
-        Button receive = new Button("Recibir lote");
+        Button receive = new Button("Entrada de mercancía");
         receive.setOnAction(e -> receiveLot());
         Button lots = new Button("Ver lotes");
         lots.setOnAction(e -> showLots());
@@ -89,7 +95,10 @@ public final class InventoryView extends BorderPane {
                 Columns.text("Próx. caducidad", 115, (ProductStock s) ->
                         s.nextExpiry() == null ? "" : s.nextExpiry().format(DATE)),
                 Columns.text("Receta", 60, (ProductStock s) -> s.product().requiresPrescription() ? "℞ Sí" : ""),
-                Columns.number("Caducados", 85, (ProductStock s) -> s.expiredQty() == 0 ? "" : String.valueOf(s.expiredQty())));
+                Columns.number("Caducados", 85, (ProductStock s) -> s.expiredQty() == 0 ? "" : String.valueOf(s.expiredQty())),
+                Columns.number("Último costo", 95, (ProductStock s) ->
+                        s.lastCostCents() == null ? "—" : Money.format(s.lastCostCents())),
+                Columns.number("Margen", 70, (ProductStock s) -> PurchaseDialog.formatMargin(s.marginPercent())));
 
         table.setRowFactory(t -> new TableRow<>() {
             @Override
@@ -140,7 +149,7 @@ public final class InventoryView extends BorderPane {
         if (selected == null) {
             return;
         }
-        new LotDialog(selected.product(), inventory)
+        new PurchaseDialog(purchases, inventory, user, selected.product())
                 .showAndWait()
                 .ifPresent(lot -> refresh());
     }

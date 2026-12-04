@@ -24,4 +24,10 @@ public record Product(
     public String displayName() {
         return presentation == null || presentation.isBlank() ? name : name + " (" + presentation + ")";
     }
+
+    /** Se muestra así en listas de selección. */
+    @Override
+    public String toString() {
+        return displayName();
+    }
 }

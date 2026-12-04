@@ -3,6 +3,7 @@ package com.farmaciamaya.ui;
 import com.farmaciamaya.model.User;
 import com.farmaciamaya.service.BackupService;
 import com.farmaciamaya.service.InventoryService;
+import com.farmaciamaya.service.PurchaseService;
 import com.farmaciamaya.service.ReportService;
 import com.farmaciamaya.service.ReturnService;
 import com.farmaciamaya.service.SalesService;
@@ -24,7 +25,8 @@ public final class MainView extends BorderPane {
 
     /** Servicios que usa la interfaz, para no pasar cada uno por separado. */
     public record Services(UserService users, InventoryService inventory, SalesService sales,
-                           ReturnService returns, ReportService reports, BackupService backups) {
+                           ReturnService returns, PurchaseService purchases, ReportService reports,
+                           BackupService backups) {
     }
 
     public MainView(User user, Services services, Runnable onLogout) {
@@ -46,10 +48,12 @@ public final class MainView extends BorderPane {
         tabs.getTabs().add(new Tab("Punto de venta", new PosView(user, services)));
 
         if (user.isAdmin()) {
-            InventoryView inventoryView = new InventoryView(services.inventory());
-            ReportsView reportsView = new ReportsView(services.reports());
+            InventoryView inventoryView = new InventoryView(services.inventory(), services.purchases(), user);
+            PurchasesView purchasesView = new PurchasesView(services.purchases(), services.inventory(), user);
+            ReportsView reportsView = new ReportsView(services.reports(), services.purchases());
             tabs.getTabs().addAll(
                     refreshOnSelect(new Tab("Inventario", inventoryView), inventoryView::refresh),
+                    refreshOnSelect(new Tab("Compras", purchasesView), purchasesView::refresh),
                     refreshOnSelect(new Tab("Reportes", reportsView), reportsView::refresh),
                     new Tab("Usuarios", new UsersView(user, services.users())));
 

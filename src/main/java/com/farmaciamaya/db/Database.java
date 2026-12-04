@@ -25,6 +25,7 @@ public final class Database implements AutoCloseable {
             "/db/V1__init.sql",
             "/db/V2__devoluciones.sql",
             "/db/V3__formas_de_pago.sql",
+            "/db/V4__compras.sql",
     };
 
     private final Connection connection;
@@ -34,12 +35,17 @@ public final class Database implements AutoCloseable {
     }
 
     public static Database open(Path file) {
+        return open(file, MIGRATIONS.length);
+    }
+
+    /** Abre aplicando solo las primeras {@code schemaVersion} migraciones. Sirve para probar actualizaciones. */
+    public static Database open(Path file, int schemaVersion) {
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            return init(DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath()), true);
+            return init(DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath()), true, schemaVersion);
         } catch (IOException | SQLException e) {
             throw new DataAccessException("No se pudo abrir la base de datos " + file, e);
         }
@@ -48,13 +54,13 @@ public final class Database implements AutoCloseable {
     /** Base de datos temporal, para pruebas. */
     public static Database inMemory() {
         try {
-            return init(DriverManager.getConnection("jdbc:sqlite::memory:"), false);
+            return init(DriverManager.getConnection("jdbc:sqlite::memory:"), false, MIGRATIONS.length);
         } catch (SQLException e) {
             throw new DataAccessException("No se pudo crear la base de datos en memoria", e);
         }
     }
 
-    private static Database init(Connection connection, boolean wal) throws SQLException {
+    private static Database init(Connection connection, boolean wal, int schemaVersion) throws SQLException {
         try (Statement s = connection.createStatement()) {
             s.execute("PRAGMA foreign_keys = ON");
             if (wal) {
@@ -62,17 +68,21 @@ public final class Database implements AutoCloseable {
             }
         }
         Database db = new Database(connection);
-        db.migrate();
+        db.migrate(Math.min(schemaVersion, MIGRATIONS.length));
         return db;
     }
 
-    private void migrate() throws SQLException {
+    public static int latestSchemaVersion() {
+        return MIGRATIONS.length;
+    }
+
+    private void migrate(int targetVersion) throws SQLException {
         int version;
         try (Statement s = connection.createStatement();
              ResultSet rs = s.executeQuery("PRAGMA user_version")) {
             version = rs.getInt(1);
         }
-        for (int i = version; i < MIGRATIONS.length; i++) {
+        for (int i = version; i < targetVersion; i++) {
             String script = readScript(MIGRATIONS[i]);
             int target = i + 1;
             inTransaction(c -> {

@@ -1,11 +1,13 @@
 package com.farmaciamaya.ui;
 
 import com.farmaciamaya.model.Money;
+import com.farmaciamaya.model.Purchases.Profit;
 import com.farmaciamaya.model.Reports.CashierSales;
 import com.farmaciamaya.model.Reports.DaySales;
 import com.farmaciamaya.model.Reports.MethodTotal;
 import com.farmaciamaya.model.Reports.ProductSales;
 import com.farmaciamaya.model.Reports.Summary;
+import com.farmaciamaya.service.PurchaseService;
 import com.farmaciamaya.service.ReportService;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -30,6 +32,7 @@ public final class ReportsView extends BorderPane {
     private static final int TOP_PRODUCTS = 20;
 
     private final ReportService reports;
+    private final PurchaseService purchases;
     private final DatePicker from = new DatePicker();
     private final DatePicker to = new DatePicker();
     private final Label salesCount = kpiValue();
@@ -38,13 +41,16 @@ public final class ReportsView extends BorderPane {
     private final Label average = kpiValue();
     private final Label refunds = kpiValue();
     private final Label net = kpiValue();
+    private final Label profit = kpiValue();
+    private final Label profitNote = new Label();
     private final TableView<DaySales> days = new TableView<>();
     private final TableView<ProductSales> products = new TableView<>();
     private final TableView<CashierSales> cashiers = new TableView<>();
     private final TableView<MethodTotal> methods = new TableView<>();
 
-    public ReportsView(ReportService reports) {
+    public ReportsView(ReportService reports, PurchaseService purchases) {
         this.reports = reports;
+        this.purchases = purchases;
         getStyleClass().add("page");
 
         LocalDate today = reports.today();
@@ -66,8 +72,11 @@ public final class ReportsView extends BorderPane {
         GridPane kpis = new GridPane();
         kpis.setHgap(40);
         kpis.addRow(0, kpiLabel("Ventas"), kpiLabel("Total vendido"), kpiLabel("Devoluciones"),
-                kpiLabel("Venta neta"), kpiLabel("IVA neto"), kpiLabel("Ticket promedio"));
-        kpis.addRow(1, salesCount, total, refunds, net, tax, average);
+                kpiLabel("Venta neta"), kpiLabel("IVA neto"), kpiLabel("Ticket promedio"), kpiLabel("Utilidad bruta"));
+        kpis.addRow(1, salesCount, total, refunds, net, tax, average, profit);
+        profitNote.getStyleClass().add("muted");
+        profitNote.setWrapText(true);
+        kpis.add(profitNote, 0, 2, 7, 1);
         kpis.getStyleClass().add("kpis");
 
         days.setPlaceholder(new Label("Sin ventas en el periodo"));
@@ -137,6 +146,12 @@ public final class ReportsView extends BorderPane {
             products.getItems().setAll(reports.topProducts(start, end, TOP_PRODUCTS));
             cashiers.getItems().setAll(reports.byCashier(start, end));
             methods.getItems().setAll(reports.byPaymentMethod(start, end, null));
+            Profit p = purchases.profit(start, end);
+            Double margin = p.marginPercent();
+            profit.setText(margin == null ? "—" : Money.format(p.profitCents()) + " (" + PurchaseDialog.formatMargin(margin) + ")");
+            profitNote.setText("Utilidad = venta sin IVA − costo sin IVA del lote de cada pieza, sin devoluciones."
+                    + (p.piecesWithoutCost() == 0 ? "" : "  ⚠ " + p.piecesWithoutCost()
+                    + " piezas vendidas son de lotes sin costo registrado y no se incluyen."));
         });
     }
 

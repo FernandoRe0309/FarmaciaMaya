@@ -11,6 +11,10 @@ Aplicación de escritorio (Java 21 + JavaFX + SQLite) para la caja de Farmacia M
 - **Inventario por lotes**: cada entrada de mercancía se registra con su lote y caducidad.
   Las ventas descuentan primero del lote que caduca antes (FEFO) y nunca venden lotes caducados.
   Cada venta guarda de qué lote salió cada pieza, por si hay que rastrear un lote retirado.
+- **Compras**: proveedores (nombre, RFC, contacto) y entradas de mercancía por factura o remisión, con
+  varios productos por entrada. Cada renglón crea un lote con su caducidad y **costo por pieza sin IVA**.
+  No se puede registrar dos veces la misma factura del mismo proveedor. El inventario muestra el último
+  costo y el margen de cada producto.
 - **Alertas**: existencia baja (amarillo) y caducidad en menos de 90 días o lotes caducados (rojo).
 - **Medicamentos con receta (℞)**: piden confirmación antes de cobrar.
 - **Devoluciones y cancelaciones**: parciales o de toda la venta (botón *Devolver todo*). Las autoriza
@@ -22,8 +26,9 @@ Aplicación de escritorio (Java 21 + JavaFX + SQLite) para la caja de Farmacia M
   de pago. El efectivo esperado es lo cobrado en efectivo menos los reembolsos en efectivo; tarjeta y
   transferencia aparecen aparte para cuadrarlas con la terminal y el banco.
 - **Reportes** (administrador): ventas por día, productos más vendidos y ventas por cajero, con
-  total, devoluciones, venta neta, IVA, ticket promedio y totales por forma de pago para cualquier
-  rango de fechas.
+  total, devoluciones, venta neta, IVA, ticket promedio, totales por forma de pago y **utilidad bruta**
+  para cualquier rango de fechas. La utilidad usa el costo real del lote del que salió cada pieza; las
+  piezas de lotes sin costo registrado (anteriores a la versión 0.5) se excluyen y se avisa cuántas son.
 - **Respaldos automáticos**: al abrir la app (si el último tiene más de 12 horas) y al cerrarla.
   Se conservan los 14 más recientes. El administrador también puede respaldar a mano.
 - **Usuarios y roles**: el administrador ve todo; el cajero solo el punto de venta.
@@ -50,7 +55,7 @@ Aplicación de escritorio (Java 21 + JavaFX + SQLite) para la caja de Farmacia M
 Genera `build/dist/farmacia-maya_<versión>_amd64.deb`, que ya incluye Java. En la computadora de la farmacia:
 
 ```bash
-sudo apt install ./farmacia-maya_0.4.0_amd64.deb
+sudo apt install ./farmacia-maya_0.5.0_amd64.deb
 ```
 
 Queda en el menú de aplicaciones como **Farmacia Maya**. Para actualizar, instala el `.deb` nuevo
@@ -94,7 +99,7 @@ Para probar sin tocar tus datos, usa otra base de datos:
 src/main/java/com/farmaciamaya/
 ├── db/        Conexión a SQLite y migraciones
 ├── model/     Datos: productos, lotes, carrito, ticket, reportes, dinero
-├── service/   Reglas de negocio: usuarios, inventario, ventas, reportes, respaldos
+├── service/   Reglas de negocio: usuarios, inventario, ventas, devoluciones, compras, reportes, respaldos
 └── ui/        Pantallas JavaFX e impresión
 src/main/resources/
 ├── db/        Scripts SQL del esquema (V1, V2, …)
@@ -103,10 +108,9 @@ src/main/resources/
 src/packaging/linux/   Lanzador del menú para el .deb
 ```
 
-Para cambiar el esquema de la base de datos, crea el siguiente script (por ejemplo `V4__descripcion.sql`) y agrégalo a
+Para cambiar el esquema de la base de datos, crea el siguiente script (por ejemplo `V5__descripcion.sql`) y agrégalo a
 `Database.MIGRATIONS`. Nunca edites una migración que ya se ejecutó en la farmacia.
 
 ## Ideas para siguientes versiones
 
-- Entrada de mercancía con proveedor y costo, para calcular utilidad
 - Copia automática de los respaldos a una memoria USB o a la nube

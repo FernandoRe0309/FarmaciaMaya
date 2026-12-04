@@ -4,6 +4,7 @@ import com.farmaciamaya.db.Database;
 import com.farmaciamaya.model.User;
 import com.farmaciamaya.service.BackupService;
 import com.farmaciamaya.service.InventoryService;
+import com.farmaciamaya.service.PurchaseService;
 import com.farmaciamaya.service.ReportService;
 import com.farmaciamaya.service.ReturnService;
 import com.farmaciamaya.service.SalesService;
@@ -45,6 +46,7 @@ public final class App extends Application {
                 new InventoryService(db),
                 new SalesService(db),
                 new ReturnService(db),
+                new PurchaseService(db),
                 new ReportService(db),
                 new BackupService(db, dbFile.toAbsolutePath().getParent().resolve("respaldos"), BACKUPS_TO_KEEP));
         backupQuietly(BACKUP_INTERVAL);
