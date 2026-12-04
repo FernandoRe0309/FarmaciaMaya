@@ -93,6 +93,13 @@ public final class UserService {
         });
     }
 
+    /** Valida las credenciales de un administrador activo, para autorizar operaciones de un cajero. */
+    public User authorizeAdmin(String username, String password) {
+        return authenticate(username, password)
+                .filter(User::isAdmin)
+                .orElseThrow(() -> new AppException("Usuario o contraseña de administrador incorrectos."));
+    }
+
     public List<User> listUsers() {
         return db.query(c -> {
             try (Statement s = c.createStatement();

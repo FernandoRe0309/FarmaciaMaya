@@ -21,7 +21,10 @@ import java.util.stream.Collectors;
 public final class Database implements AutoCloseable {
 
     /** Scripts en orden. Para cambiar el esquema, agrega uno nuevo al final; nunca edites los anteriores. */
-    private static final String[] MIGRATIONS = {"/db/V1__init.sql"};
+    private static final String[] MIGRATIONS = {
+            "/db/V1__init.sql",
+            "/db/V2__devoluciones.sql",
+    };
 
     private final Connection connection;
 

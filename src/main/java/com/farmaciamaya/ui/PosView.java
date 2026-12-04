@@ -43,6 +43,7 @@ public final class PosView extends BorderPane {
     private final InventoryService inventory;
     private final SalesService sales;
     private final ReportService reports;
+    private final MainView.Services services;
     private final Cart cart = new Cart();
 
     private final TextField search = new TextField();
@@ -54,11 +55,12 @@ public final class PosView extends BorderPane {
     private final Label change = new Label();
     private final TextField paid = new TextField();
 
-    public PosView(User cashier, InventoryService inventory, SalesService sales, ReportService reports) {
+    public PosView(User cashier, MainView.Services services) {
         this.cashier = cashier;
-        this.inventory = inventory;
-        this.sales = sales;
-        this.reports = reports;
+        this.services = services;
+        this.inventory = services.inventory();
+        this.sales = services.sales();
+        this.reports = services.reports();
         getStyleClass().add("page");
 
         setCenter(buildCenter());
@@ -186,10 +188,13 @@ public final class PosView extends BorderPane {
         charge.setOnAction(e -> checkout());
         Button cashCount = new Button("Corte de caja");
         cashCount.setOnAction(e -> showCashCount());
+        Button returnButton = new Button("Devolución");
+        returnButton.setOnAction(e -> startReturn());
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox bar = new HBox(32, grid, payment, spacer, cashCount, cancel, charge);
+        HBox secondary = new HBox(8, returnButton, cashCount);
+        HBox bar = new HBox(32, grid, payment, spacer, secondary, cancel, charge);
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.getStyleClass().add("totals");
         return bar;
@@ -327,12 +332,23 @@ public final class PosView extends BorderPane {
     private void showCashCount() {
         Dialogs.guard(() -> {
             CashCount count = reports.cashCount(cashier, reports.today());
-            String header = count.summary().salesCount() == 0
+            String header = count.summary().salesCount() == 0 && count.summary().returnsCount() == 0
                     ? "Hoy no has registrado ventas."
                     : count.summary().salesCount() + " ventas · Efectivo esperado: "
-                    + Money.format(count.summary().totalCents());
+                    + Money.format(count.summary().netTotalCents());
             showPrintable("Corte de caja", header, count.toText());
         });
+    }
+
+    /** Devolución o cancelación. Si quien atiende es cajero, primero autoriza un administrador. */
+    private void startReturn() {
+        Optional<User> authorizer = cashier.isAdmin()
+                ? Optional.of(cashier)
+                : new AuthorizeDialog(services.users(), "Una devolución").showAndWait();
+        authorizer.flatMap(admin -> new ReturnDialog(services.returns(), cashier, admin).showAndWait())
+                .ifPresent(receipt -> showPrintable("Devolución registrada",
+                        "Entrega al cliente " + Money.format(receipt.totalCents()), receipt.toText()));
+        search.requestFocus();
     }
 
     /** Muestra un texto de ticket o corte con la opción de imprimirlo. */

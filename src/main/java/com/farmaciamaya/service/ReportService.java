@@ -47,17 +47,35 @@ public final class ReportService {
     /** Totales del periodo; si {@code userId} no es null, solo de ese cajero. */
     public Summary summary(LocalDate from, LocalDate to, Long userId) {
         checkRange(from, to);
-        String sql = "SELECT COUNT(*), COALESCE(SUM(subtotal_cents), 0), COALESCE(SUM(tax_cents), 0),"
-                + " COALESCE(SUM(total_cents), 0) FROM sales WHERE created_at >= ? AND created_at < ?"
-                + (userId == null ? "" : " AND user_id = ?");
+        String userFilter = userId == null ? "" : " AND user_id = ?";
+        String salesSql = "SELECT COUNT(*), COALESCE(SUM(subtotal_cents), 0), COALESCE(SUM(tax_cents), 0),"
+                + " COALESCE(SUM(total_cents), 0) FROM sales WHERE created_at >= ? AND created_at < ?" + userFilter;
+        String returnsSql = "SELECT COUNT(*), COALESCE(SUM(total_cents), 0), COALESCE(SUM(tax_cents), 0)"
+                + " FROM returns WHERE created_at >= ? AND created_at < ?" + userFilter;
         return db.query(c -> {
-            try (PreparedStatement ps = c.prepareStatement(sql)) {
+            int count;
+            long subtotal;
+            long tax;
+            long total;
+            try (PreparedStatement ps = c.prepareStatement(salesSql)) {
                 bindRange(ps, from, to);
                 if (userId != null) {
                     ps.setLong(3, userId);
                 }
                 try (ResultSet rs = ps.executeQuery()) {
-                    return new Summary(rs.getInt(1), rs.getLong(2), rs.getLong(3), rs.getLong(4));
+                    count = rs.getInt(1);
+                    subtotal = rs.getLong(2);
+                    tax = rs.getLong(3);
+                    total = rs.getLong(4);
+                }
+            }
+            try (PreparedStatement ps = c.prepareStatement(returnsSql)) {
+                bindRange(ps, from, to);
+                if (userId != null) {
+                    ps.setLong(3, userId);
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    return new Summary(count, subtotal, tax, total, rs.getInt(1), rs.getLong(2), rs.getLong(3));
                 }
             }
         });
@@ -126,14 +144,17 @@ public final class ReportService {
                 summary, range[0], range[1], products);
     }
 
+    /** Piezas e importe vendidos en el periodo, descontando lo que de esas ventas se devolvió. */
     private List<ProductSales> productSales(LocalDate from, LocalDate to, Long userId, int limit) {
         checkRange(from, to);
+        String returnedQty = "COALESCE((SELECT SUM(ri.quantity) FROM return_items ri WHERE ri.sale_item_id = i.id), 0)";
         String sql = "SELECT p.name || CASE WHEN p.presentation IS NULL THEN '' ELSE ' (' || p.presentation || ')' END,"
-                + " SUM(i.quantity), SUM(i.line_total_cents)"
+                + " SUM(i.quantity - " + returnedQty + ") AS qty,"
+                + " SUM((i.quantity - " + returnedQty + ") * i.unit_price_cents) AS amount"
                 + " FROM sale_items i JOIN sales s ON s.id = i.sale_id JOIN products p ON p.id = i.product_id"
                 + " WHERE s.created_at >= ? AND s.created_at < ?"
                 + (userId == null ? "" : " AND s.user_id = ?")
-                + " GROUP BY p.id ORDER BY SUM(i.quantity) DESC, SUM(i.line_total_cents) DESC LIMIT ?";
+                + " GROUP BY p.id HAVING qty > 0 ORDER BY qty DESC, amount DESC LIMIT ?";
         return db.query(c -> {
             try (PreparedStatement ps = c.prepareStatement(sql)) {
                 bindRange(ps, from, to);

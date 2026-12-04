@@ -35,6 +35,8 @@ public final class ReportsView extends BorderPane {
     private final Label total = kpiValue();
     private final Label tax = kpiValue();
     private final Label average = kpiValue();
+    private final Label refunds = kpiValue();
+    private final Label net = kpiValue();
     private final TableView<DaySales> days = new TableView<>();
     private final TableView<ProductSales> products = new TableView<>();
     private final TableView<CashierSales> cashiers = new TableView<>();
@@ -61,8 +63,9 @@ public final class ReportsView extends BorderPane {
 
         GridPane kpis = new GridPane();
         kpis.setHgap(40);
-        kpis.addRow(0, kpiLabel("Ventas"), kpiLabel("Total vendido"), kpiLabel("IVA"), kpiLabel("Ticket promedio"));
-        kpis.addRow(1, salesCount, total, tax, average);
+        kpis.addRow(0, kpiLabel("Ventas"), kpiLabel("Total vendido"), kpiLabel("Devoluciones"),
+                kpiLabel("Venta neta"), kpiLabel("IVA neto"), kpiLabel("Ticket promedio"));
+        kpis.addRow(1, salesCount, total, refunds, net, tax, average);
         kpis.getStyleClass().add("kpis");
 
         days.setPlaceholder(new Label("Sin ventas en el periodo"));
@@ -87,7 +90,7 @@ public final class ReportsView extends BorderPane {
                 Columns.number("Total", 110, (CashierSales c) -> Money.format(c.totalCents())));
 
         VBox left = titled("Ventas por día", days);
-        VBox middle = titled("Productos más vendidos (top " + TOP_PRODUCTS + ")", products);
+        VBox middle = titled("Productos más vendidos (top " + TOP_PRODUCTS + ", sin devoluciones)", products);
         VBox right = titled("Por cajero", cashiers);
         HBox.setHgrow(left, Priority.ALWAYS);
         HBox.setHgrow(middle, Priority.ALWAYS);
@@ -109,7 +112,10 @@ public final class ReportsView extends BorderPane {
             Summary summary = reports.summary(start, end);
             salesCount.setText(String.valueOf(summary.salesCount()));
             total.setText(Money.format(summary.totalCents()));
-            tax.setText(Money.format(summary.taxCents()));
+            refunds.setText(summary.returnsCount() == 0 ? "—"
+                    : "-" + Money.format(summary.refundCents()) + " (" + summary.returnsCount() + ")");
+            net.setText(Money.format(summary.netTotalCents()));
+            tax.setText(Money.format(summary.netTaxCents()));
             average.setText(Money.format(summary.averageTicketCents()));
             days.getItems().setAll(reports.byDay(start, end));
             products.getItems().setAll(reports.topProducts(start, end, TOP_PRODUCTS));

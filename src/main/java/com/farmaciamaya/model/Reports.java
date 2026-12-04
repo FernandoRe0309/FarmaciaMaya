@@ -16,11 +16,25 @@ public final class Reports {
     private Reports() {
     }
 
-    public record Summary(int salesCount, long subtotalCents, long taxCents, long totalCents) {
-        public static final Summary EMPTY = new Summary(0, 0, 0, 0);
+    /**
+     * Totales de un periodo. Las ventas cuentan por la fecha de la venta y las devoluciones
+     * por la fecha en que se hicieron (que es cuando sale el dinero de la caja).
+     */
+    public record Summary(int salesCount, long subtotalCents, long taxCents, long totalCents,
+                          int returnsCount, long refundCents, long refundTaxCents) {
+        public static final Summary EMPTY = new Summary(0, 0, 0, 0, 0, 0, 0);
 
         public long averageTicketCents() {
             return salesCount == 0 ? 0 : Math.round((double) totalCents / salesCount);
+        }
+
+        /** Ventas menos devoluciones: lo que de verdad entró. */
+        public long netTotalCents() {
+            return totalCents - refundCents;
+        }
+
+        public long netTaxCents() {
+            return taxCents - refundTaxCents;
         }
     }
 
@@ -35,7 +49,7 @@ public final class Reports {
 
     /**
      * Corte de caja de un cajero en un día. Todas las ventas son en efectivo,
-     * así que el efectivo esperado en caja es el total vendido.
+     * así que el efectivo esperado en caja es lo vendido menos lo devuelto.
      */
     public record CashCount(
             LocalDate day,
@@ -65,7 +79,11 @@ public final class Reports {
             sb.append(spread("Subtotal", Money.format(summary.subtotalCents()))).append('\n');
             sb.append(spread("IVA", Money.format(summary.taxCents()))).append('\n');
             sb.append(spread("TOTAL VENDIDO", Money.format(summary.totalCents()))).append('\n');
-            sb.append(spread("Efectivo esperado", Money.format(summary.totalCents()))).append('\n');
+            if (summary.returnsCount() > 0) {
+                sb.append(spread("Devoluciones (" + summary.returnsCount() + ")",
+                        "-" + Money.format(summary.refundCents()))).append('\n');
+            }
+            sb.append(spread("Efectivo esperado", Money.format(summary.netTotalCents()))).append('\n');
             if (!products.isEmpty()) {
                 sb.append(rule()).append('\n');
                 sb.append("Productos vendidos").append('\n');

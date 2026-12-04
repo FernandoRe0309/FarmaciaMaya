@@ -4,6 +4,7 @@ import com.farmaciamaya.model.User;
 import com.farmaciamaya.service.BackupService;
 import com.farmaciamaya.service.InventoryService;
 import com.farmaciamaya.service.ReportService;
+import com.farmaciamaya.service.ReturnService;
 import com.farmaciamaya.service.SalesService;
 import com.farmaciamaya.service.UserService;
 import javafx.geometry.Pos;
@@ -23,7 +24,7 @@ public final class MainView extends BorderPane {
 
     /** Servicios que usa la interfaz, para no pasar cada uno por separado. */
     public record Services(UserService users, InventoryService inventory, SalesService sales,
-                           ReportService reports, BackupService backups) {
+                           ReturnService returns, ReportService reports, BackupService backups) {
     }
 
     public MainView(User user, Services services, Runnable onLogout) {
@@ -42,8 +43,7 @@ public final class MainView extends BorderPane {
 
         TabPane tabs = new TabPane();
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        tabs.getTabs().add(new Tab("Punto de venta",
-                new PosView(user, services.inventory(), services.sales(), services.reports())));
+        tabs.getTabs().add(new Tab("Punto de venta", new PosView(user, services)));
 
         if (user.isAdmin()) {
             InventoryView inventoryView = new InventoryView(services.inventory());
