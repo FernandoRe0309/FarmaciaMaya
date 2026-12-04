@@ -19,10 +19,15 @@ public final class Returns {
 
     /** Venta registrada, con lo que ya se devolvió de cada renglón. */
     public record SaleDetail(long saleId, LocalDateTime createdAt, String cashierName, long totalCents,
-                             long returnedCents, List<SaleLine> lines) {
+                             long returnedCents, List<SaleLine> lines, List<Payment> payments) {
 
         public boolean fullyReturned() {
             return lines.stream().allMatch(l -> l.returnable() == 0);
+        }
+
+        /** Forma de reembolso sugerida: la misma con que se pagó, o efectivo si fue un pago mixto. */
+        public PaymentMethod suggestedRefundMethod() {
+            return payments.size() == 1 ? payments.getFirst().method() : PaymentMethod.EFECTIVO;
         }
     }
 
@@ -46,7 +51,7 @@ public final class Returns {
     /** Nota de devolución ya registrada. */
     public record ReturnReceipt(long returnId, long saleId, LocalDateTime createdAt, String cashierName,
                                 String authorizedByName, String reason, boolean restocked,
-                                List<ReturnLine> lines, long totalCents, long taxCents) {
+                                PaymentMethod refundMethod, List<ReturnLine> lines, long totalCents, long taxCents) {
 
         public String toText() {
             StringBuilder sb = new StringBuilder();
@@ -64,6 +69,7 @@ public final class Returns {
             sb.append(rule()).append('\n');
             sb.append(spread("IVA", Money.format(taxCents))).append('\n');
             sb.append(spread("TOTAL DEVUELTO", Money.format(totalCents))).append('\n');
+            sb.append(spread("Reembolso en", refundMethod.label())).append('\n');
             sb.append(rule()).append('\n');
             sb.append("Motivo: ").append(reason).append('\n');
             sb.append(restocked ? "Productos regresados al inventario" : "Productos dados de baja (merma)").append('\n');

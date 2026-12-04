@@ -18,7 +18,8 @@ public record SaleReceipt(
         long subtotalCents,
         long taxCents,
         long totalCents,
-        long paidCents,
+        List<Payment> payments,
+        long cashTenderedCents,
         long changeCents) {
 
     public record Line(String description, int quantity, long unitPriceCents, long totalCents) {
@@ -44,8 +45,15 @@ public record SaleReceipt(
         sb.append(spread("Subtotal", Money.format(subtotalCents))).append('\n');
         sb.append(spread("IVA", Money.format(taxCents))).append('\n');
         sb.append(spread("TOTAL", Money.format(totalCents))).append('\n');
-        sb.append(spread("Pagó", Money.format(paidCents))).append('\n');
-        sb.append(spread("Cambio", Money.format(changeCents))).append('\n');
+        for (Payment p : payments) {
+            if (p.method() != PaymentMethod.EFECTIVO) {
+                sb.append(spread(truncate(p.describe(), PrintText.WIDTH - 13), Money.format(p.amountCents()))).append('\n');
+            }
+        }
+        if (cashTenderedCents > 0) {
+            sb.append(spread("Efectivo recibido", Money.format(cashTenderedCents))).append('\n');
+            sb.append(spread("Cambio", Money.format(changeCents))).append('\n');
+        }
         sb.append(rule()).append('\n');
         sb.append(center("¡Gracias por su compra!")).append('\n');
         return sb.toString();

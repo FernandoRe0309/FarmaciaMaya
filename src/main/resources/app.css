@@ -83,6 +83,17 @@
     -fx-padding: 10 22;
 }
 
+.toggle-button.pay-mode {
+    -fx-background-radius: 6;
+    -fx-padding: 4 10;
+    -fx-font-size: 13px;
+}
+
+.toggle-button.pay-mode:selected {
+    -fx-base: #0f766e;
+    -fx-text-fill: white;
+}
+
 .total {
     -fx-font-size: 26px;
     -fx-font-weight: bold;

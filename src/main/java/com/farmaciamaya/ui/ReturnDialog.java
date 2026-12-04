@@ -1,6 +1,7 @@
 package com.farmaciamaya.ui;
 
 import com.farmaciamaya.model.Money;
+import com.farmaciamaya.model.PaymentMethod;
 import com.farmaciamaya.model.Returns.ReturnReceipt;
 import com.farmaciamaya.model.Returns.SaleDetail;
 import com.farmaciamaya.model.Returns.SaleLine;
@@ -13,6 +14,7 @@ import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
@@ -46,6 +48,8 @@ final class ReturnDialog extends Dialog<ReturnReceipt> {
     private final TextField reason = new TextField();
     private final RadioButton restock = new RadioButton("Están en buen estado: regresarlos al inventario");
     private final RadioButton discard = new RadioButton("No se pueden revender: darlos de baja (merma)");
+    private final ChoiceBox<PaymentMethod> refundMethod = new ChoiceBox<>();
+    private final Label paidWith = new Label();
     private final Label error = new Label();
     private SaleDetail sale;
     private ReturnReceipt saved;
@@ -104,9 +108,15 @@ final class ReturnDialog extends Dialog<ReturnReceipt> {
         error.getStyleClass().add("error");
         error.setWrapText(true);
 
+        refundMethod.getItems().addAll(PaymentMethod.values());
+        refundMethod.setValue(PaymentMethod.EFECTIVO);
+        paidWith.getStyleClass().add("muted");
+        HBox refundRow = new HBox(10, new Label("Reembolsar en"), refundMethod, paidWith);
+        refundRow.setAlignment(Pos.CENTER_LEFT);
+
         Label todayTitle = new Label("Ventas de hoy");
         todayTitle.getStyleClass().add("muted");
-        VBox content = new VBox(10, searchBar, todayTitle, todaySales, saleHeader, linesScroll, totals,
+        VBox content = new VBox(10, searchBar, todayTitle, todaySales, saleHeader, linesScroll, totals, refundRow,
                 new Label("Motivo"), reason, new Label("¿En qué estado están los productos?"), restock, discard, error);
         content.setPrefWidth(760);
         getDialogPane().setContent(content);
@@ -146,9 +156,14 @@ final class ReturnDialog extends Dialog<ReturnReceipt> {
         spinners.clear();
         if (sale == null) {
             saleHeader.setText("No existe ese ticket.");
+            paidWith.setText("");
             updateTotal();
             return;
         }
+        refundMethod.setValue(sale.suggestedRefundMethod());
+        paidWith.setText("Se pagó con: " + sale.payments().stream()
+                .map(p -> p.describe() + " " + Money.format(p.amountCents()))
+                .reduce((a, b) -> a + " + " + b).orElse("—"));
         String returned = sale.returnedCents() == 0 ? ""
                 : "  ·  Ya devuelto: " + Money.format(sale.returnedCents());
         saleHeader.setText("Ticket #" + sale.saleId() + "  ·  " + sale.createdAt().format(DATE_TIME) + "  ·  "
@@ -198,7 +213,7 @@ final class ReturnDialog extends Dialog<ReturnReceipt> {
             quantities.put(id, spinner.getValue());
         });
         return returns.registerReturn(sale.saleId(), quantities, reason.getText(), restock.isSelected(),
-                cashier, authorizer);
+                refundMethod.getValue(), cashier, authorizer);
     }
 
     private static Label header(String text) {

@@ -3,7 +3,9 @@ package com.farmaciamaya.service;
 import com.farmaciamaya.db.Database;
 import com.farmaciamaya.model.Reports.CashCount;
 import com.farmaciamaya.model.Reports.CashierSales;
+import com.farmaciamaya.model.PaymentMethod;
 import com.farmaciamaya.model.Reports.DaySales;
+import com.farmaciamaya.model.Reports.MethodTotal;
 import com.farmaciamaya.model.Reports.ProductSales;
 import com.farmaciamaya.model.Reports.Summary;
 import com.farmaciamaya.model.User;
@@ -16,7 +18,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Reportes de ventas. Los rangos de fechas son inclusivos en ambos extremos.
@@ -122,6 +126,52 @@ public final class ReportService {
         });
     }
 
+    /**
+     * Cobrado y reembolsado por forma de pago. Los cobros cuentan por la fecha de la venta y los
+     * reembolsos por la fecha de la devolución. Si {@code userId} no es null, solo de ese cajero.
+     */
+    public List<MethodTotal> byPaymentMethod(LocalDate from, LocalDate to, Long userId) {
+        checkRange(from, to);
+        String userFilter = userId == null ? "" : " AND user_id = ?";
+        Map<PaymentMethod, long[]> totals = new EnumMap<>(PaymentMethod.class);
+        for (PaymentMethod m : PaymentMethod.values()) {
+            totals.put(m, new long[2]);
+        }
+        db.query(c -> {
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT p.method, SUM(p.amount_cents) FROM sale_payments p JOIN sales s ON s.id = p.sale_id"
+                            + " WHERE s.created_at >= ? AND s.created_at < ?"
+                            + (userId == null ? "" : " AND s.user_id = ?") + " GROUP BY p.method")) {
+                bindRange(ps, from, to);
+                if (userId != null) {
+                    ps.setLong(3, userId);
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        totals.get(PaymentMethod.valueOf(rs.getString(1)))[0] = rs.getLong(2);
+                    }
+                }
+            }
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT refund_method, SUM(total_cents) FROM returns"
+                            + " WHERE created_at >= ? AND created_at < ?" + userFilter + " GROUP BY refund_method")) {
+                bindRange(ps, from, to);
+                if (userId != null) {
+                    ps.setLong(3, userId);
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        totals.get(PaymentMethod.valueOf(rs.getString(1)))[1] = rs.getLong(2);
+                    }
+                }
+            }
+            return null;
+        });
+        List<MethodTotal> result = new ArrayList<>();
+        totals.forEach((method, t) -> result.add(new MethodTotal(method, t[0], t[1])));
+        return result;
+    }
+
     /** Corte de caja del cajero para el día indicado. */
     public CashCount cashCount(User cashier, LocalDate day) {
         Summary summary = summary(day, day, cashier.id());
@@ -141,7 +191,7 @@ public final class ReportService {
         });
         List<ProductSales> products = productSales(day, day, cashier.id(), Integer.MAX_VALUE);
         return new CashCount(day, cashier.fullName(), LocalDateTime.now(clock).truncatedTo(ChronoUnit.MINUTES),
-                summary, range[0], range[1], products);
+                summary, range[0], range[1], byPaymentMethod(day, day, cashier.id()), products);
     }
 
     /** Piezas e importe vendidos en el periodo, descontando lo que de esas ventas se devolvió. */

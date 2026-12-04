@@ -3,6 +3,7 @@ package com.farmaciamaya.ui;
 import com.farmaciamaya.model.Money;
 import com.farmaciamaya.model.Reports.CashierSales;
 import com.farmaciamaya.model.Reports.DaySales;
+import com.farmaciamaya.model.Reports.MethodTotal;
 import com.farmaciamaya.model.Reports.ProductSales;
 import com.farmaciamaya.model.Reports.Summary;
 import com.farmaciamaya.service.ReportService;
@@ -40,6 +41,7 @@ public final class ReportsView extends BorderPane {
     private final TableView<DaySales> days = new TableView<>();
     private final TableView<ProductSales> products = new TableView<>();
     private final TableView<CashierSales> cashiers = new TableView<>();
+    private final TableView<MethodTotal> methods = new TableView<>();
 
     public ReportsView(ReportService reports) {
         this.reports = reports;
@@ -89,9 +91,23 @@ public final class ReportsView extends BorderPane {
                 Columns.number("Ventas", 70, (CashierSales c) -> String.valueOf(c.salesCount())),
                 Columns.number("Total", 110, (CashierSales c) -> Money.format(c.totalCents())));
 
+        methods.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        methods.setFixedCellSize(30);
+        methods.setPrefHeight(30 * 4 + 32);
+        methods.setMinHeight(30 * 4 + 32);
+        methods.getColumns().addAll(
+                Columns.text("Forma de pago", 120, (MethodTotal m) -> m.method().label()),
+                Columns.number("Cobrado", 100, (MethodTotal m) -> Money.format(m.collectedCents())),
+                Columns.number("Reembolsado", 100, (MethodTotal m) ->
+                        m.refundedCents() == 0 ? "" : "-" + Money.format(m.refundedCents())),
+                Columns.number("Neto", 100, (MethodTotal m) -> Money.format(m.netCents())));
+
         VBox left = titled("Ventas por día", days);
         VBox middle = titled("Productos más vendidos (top " + TOP_PRODUCTS + ", sin devoluciones)", products);
         VBox right = titled("Por cajero", cashiers);
+        Label methodsTitle = new Label("Por forma de pago");
+        methodsTitle.getStyleClass().add("section");
+        right.getChildren().addAll(methodsTitle, methods);
         HBox.setHgrow(left, Priority.ALWAYS);
         HBox.setHgrow(middle, Priority.ALWAYS);
         HBox.setHgrow(right, Priority.ALWAYS);
@@ -120,6 +136,7 @@ public final class ReportsView extends BorderPane {
             days.getItems().setAll(reports.byDay(start, end));
             products.getItems().setAll(reports.topProducts(start, end, TOP_PRODUCTS));
             cashiers.getItems().setAll(reports.byCashier(start, end));
+            methods.getItems().setAll(reports.byPaymentMethod(start, end, null));
         });
     }
 

@@ -2,6 +2,8 @@ package com.farmaciamaya.ui;
 
 import com.farmaciamaya.model.Cart;
 import com.farmaciamaya.model.Money;
+import com.farmaciamaya.model.Payment;
+import com.farmaciamaya.model.PaymentMethod;
 import com.farmaciamaya.model.Product;
 import com.farmaciamaya.model.Reports.CashCount;
 import com.farmaciamaya.model.SaleReceipt;
@@ -22,6 +24,8 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
@@ -31,10 +35,15 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * Punto de venta. Atajos: F2 buscar, F12 cobrar, +/- cambiar cantidad, Supr quitar producto.
+ * Punto de venta. Atajos: F2 buscar, F5–F8 forma de pago (efectivo, tarjeta, transferencia, mixto),
+ * F12 cobrar, +/- cambiar cantidad, Supr quitar producto.
  * Con un lector de código de barras basta escanear: el lector escribe el código y pulsa Enter.
  */
 public final class PosView extends BorderPane {
@@ -54,6 +63,29 @@ public final class PosView extends BorderPane {
     private final Label total = new Label();
     private final Label change = new Label();
     private final TextField paid = new TextField();
+    private final TextField cardAmount = new TextField();
+    private final TextField transferAmount = new TextField();
+    private final TextField cardReference = new TextField();
+    private final TextField transferReference = new TextField();
+    private final GridPane paymentRows = new GridPane();
+    private final Map<PayMode, ToggleButton> modeToggles = new EnumMap<>(PayMode.class);
+    private PayMode payMode = PayMode.EFECTIVO;
+
+    /** Formas de cobro en pantalla. "Mixto" combina tarjeta, transferencia y efectivo. */
+    private enum PayMode {
+        EFECTIVO("Efectivo", KeyCode.F5),
+        TARJETA("Tarjeta", KeyCode.F6),
+        TRANSFERENCIA("Transferencia", KeyCode.F7),
+        MIXTO("Mixto", KeyCode.F8);
+
+        final String label;
+        final KeyCode key;
+
+        PayMode(String label, KeyCode key) {
+            this.label = label;
+            this.key = key;
+        }
+    }
 
     public PosView(User cashier, MainView.Services services) {
         this.cashier = cashier;
@@ -75,6 +107,15 @@ public final class PosView extends BorderPane {
             } else if (e.getCode() == KeyCode.F12) {
                 checkout();
                 e.consume();
+            } else {
+                for (PayMode mode : PayMode.values()) {
+                    if (e.getCode() == mode.key) {
+                        modeToggles.get(mode).setSelected(true);
+                        (mode == PayMode.EFECTIVO || mode == PayMode.MIXTO ? paid : mode == PayMode.TARJETA
+                                ? cardReference : transferReference).requestFocus();
+                        e.consume();
+                    }
+                }
             }
         });
         Platform.runLater(search::requestFocus);
@@ -160,9 +201,15 @@ public final class PosView extends BorderPane {
     private HBox buildTotals() {
         total.getStyleClass().add("total");
         paid.setPromptText("Vacío = pago exacto");
-        paid.setPrefColumnCount(10);
-        paid.textProperty().addListener((obs, old, text) -> updateTotals());
-        paid.setOnAction(e -> checkout());
+        for (TextField field : List.of(paid, cardAmount, transferAmount, cardReference, transferReference)) {
+            field.setPrefColumnCount(9);
+            field.textProperty().addListener((obs, old, text) -> updateTotals());
+            field.setOnAction(e -> checkout());
+        }
+        cardReference.setPromptText("Últimos 4 o autorización");
+        transferReference.setPromptText("Folio (opcional)");
+        cardAmount.setPromptText("$0.00");
+        transferAmount.setPromptText("$0.00");
 
         GridPane grid = new GridPane();
         grid.setHgap(12);
@@ -171,11 +218,28 @@ public final class PosView extends BorderPane {
         grid.addRow(1, new Label("IVA"), tax);
         grid.addRow(2, new Label("Total"), total);
 
-        GridPane payment = new GridPane();
-        payment.setHgap(12);
-        payment.setVgap(4);
-        payment.addRow(0, new Label("Pago con"), paid);
-        payment.addRow(1, new Label("Cambio"), change);
+        ToggleGroup modes = new ToggleGroup();
+        HBox modeButtons = new HBox(4);
+        for (PayMode mode : PayMode.values()) {
+            ToggleButton button = new ToggleButton(mode.label + " (" + mode.key.getName() + ")");
+            button.setToggleGroup(modes);
+            button.setUserData(mode);
+            button.getStyleClass().add("pay-mode");
+            modeButtons.getChildren().add(button);
+            modeToggles.put(mode, button);
+        }
+        modes.selectedToggleProperty().addListener((obs, old, selected) -> {
+            if (selected == null) {
+                old.setSelected(true); // siempre debe haber una forma de pago elegida
+                return;
+            }
+            payMode = (PayMode) selected.getUserData();
+            rebuildPaymentRows();
+        });
+        modeToggles.get(PayMode.EFECTIVO).setSelected(true);
+        paymentRows.setHgap(12);
+        paymentRows.setVgap(4);
+        VBox payment = new VBox(6, modeButtons, paymentRows);
 
         Button cancel = new Button("Cancelar venta");
         cancel.setOnAction(e -> {
@@ -284,17 +348,45 @@ public final class PosView extends BorderPane {
         updateTotals();
     }
 
+    /** Muestra solo los campos de la forma de pago elegida. */
+    private void rebuildPaymentRows() {
+        paymentRows.getChildren().clear();
+        int row = 0;
+        switch (payMode) {
+            case EFECTIVO -> paymentRows.addRow(row++, new Label("Pago con"), paid);
+            case TARJETA -> paymentRows.addRow(row++, new Label("Referencia"), cardReference);
+            case TRANSFERENCIA -> paymentRows.addRow(row++, new Label("Folio"), transferReference);
+            case MIXTO -> {
+                paymentRows.addRow(row++, new Label("Tarjeta"), cardAmount, cardReference);
+                paymentRows.addRow(row++, new Label("Transferencia"), transferAmount, transferReference);
+                paymentRows.addRow(row++, new Label("Efectivo: pago con"), paid);
+            }
+        }
+        paymentRows.addRow(row, new Label("Cambio"), change);
+        updateTotals();
+    }
+
     private void updateTotals() {
         subtotal.setText(Money.format(cart.subtotalCents()));
         tax.setText(Money.format(cart.taxCents()));
         total.setText(Money.format(cart.totalCents()));
-        String text = paid.getText();
-        if (text == null || text.isBlank()) {
-            change.setText("—");
+        if (payMode == PayMode.TARJETA || payMode == PayMode.TRANSFERENCIA) {
+            change.setText("Sin cambio: se cobra el total exacto");
             return;
         }
         try {
-            long diff = Money.parse(text) - cart.totalCents();
+            long electronic = payMode == PayMode.MIXTO ? amountOrZero(cardAmount) + amountOrZero(transferAmount) : 0;
+            long cashDue = cart.totalCents() - electronic;
+            if (cashDue < 0) {
+                change.setText("Tarjeta + transferencia exceden el total");
+                return;
+            }
+            if (paid.getText().isBlank()) {
+                change.setText(payMode == PayMode.MIXTO && cart.totalCents() > 0
+                        ? "Efectivo a cobrar: " + Money.format(cashDue) : "—");
+                return;
+            }
+            long diff = Money.parse(paid.getText()) - cashDue;
             change.setText(diff >= 0 ? Money.format(diff) : "Faltan " + Money.format(-diff));
         } catch (IllegalArgumentException e) {
             change.setText("Importe no válido");
@@ -306,27 +398,57 @@ public final class PosView extends BorderPane {
             return;
         }
         Dialogs.guard(() -> {
-            long paidCents = paid.getText().isBlank() ? cart.totalCents() : Money.parse(paid.getText());
+            long total = cart.totalCents();
+            List<Payment> electronic = new ArrayList<>();
+            long cash;
+            switch (payMode) {
+                case TARJETA -> {
+                    electronic.add(new Payment(PaymentMethod.TARJETA, total, cardReference.getText()));
+                    cash = 0;
+                }
+                case TRANSFERENCIA -> {
+                    electronic.add(new Payment(PaymentMethod.TRANSFERENCIA, total, transferReference.getText()));
+                    cash = 0;
+                }
+                case MIXTO -> {
+                    long card = amountOrZero(cardAmount);
+                    long transfer = amountOrZero(transferAmount);
+                    electronic.add(new Payment(PaymentMethod.TARJETA, card, cardReference.getText()));
+                    electronic.add(new Payment(PaymentMethod.TRANSFERENCIA, transfer, transferReference.getText()));
+                    cash = paid.getText().isBlank() ? Math.max(0, total - card - transfer) : Money.parse(paid.getText());
+                }
+                default -> cash = paid.getText().isBlank() ? total : Money.parse(paid.getText());
+            }
             if (cart.requiresPrescription() && !Dialogs.confirm(
                     "La venta incluye medicamentos que requieren receta médica (℞).\n¿Ya verificaste la receta?")) {
                 return;
             }
-            SaleReceipt receipt = sales.checkout(cart, paidCents, cashier);
+            SaleReceipt receipt = sales.checkout(cart, electronic, cash, cashier);
             resetSale();
             showReceipt(receipt);
             search.requestFocus();
         });
     }
 
+    private static long amountOrZero(TextField field) {
+        return field.getText().isBlank() ? 0 : Money.parse(field.getText());
+    }
+
     private void resetSale() {
         cart.clear();
-        paid.clear();
+        for (TextField field : List.of(paid, cardAmount, transferAmount, cardReference, transferReference)) {
+            field.clear();
+        }
+        modeToggles.get(PayMode.EFECTIVO).setSelected(true);
         search.clear();
         refreshCart(-1);
     }
 
     private void showReceipt(SaleReceipt receipt) {
-        showPrintable("Venta registrada", "Cambio: " + Money.format(receipt.changeCents()), receipt.toText());
+        String header = receipt.cashTenderedCents() > 0
+                ? "Cambio: " + Money.format(receipt.changeCents())
+                : "Cobrado: " + Money.format(receipt.totalCents());
+        showPrintable("Venta registrada", header, receipt.toText());
     }
 
     private void showCashCount() {
@@ -347,7 +469,8 @@ public final class PosView extends BorderPane {
                 : new AuthorizeDialog(services.users(), "Una devolución").showAndWait();
         authorizer.flatMap(admin -> new ReturnDialog(services.returns(), cashier, admin).showAndWait())
                 .ifPresent(receipt -> showPrintable("Devolución registrada",
-                        "Entrega al cliente " + Money.format(receipt.totalCents()), receipt.toText()));
+                        "Reembolsar " + Money.format(receipt.totalCents()) + " en "
+                                + receipt.refundMethod().label().toLowerCase(), receipt.toText()));
         search.requestFocus();
     }
 

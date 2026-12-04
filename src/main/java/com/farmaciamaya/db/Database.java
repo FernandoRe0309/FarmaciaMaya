@@ -24,6 +24,7 @@ public final class Database implements AutoCloseable {
     private static final String[] MIGRATIONS = {
             "/db/V1__init.sql",
             "/db/V2__devoluciones.sql",
+            "/db/V3__formas_de_pago.sql",
     };
 
     private final Connection connection;

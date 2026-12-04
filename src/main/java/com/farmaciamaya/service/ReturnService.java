@@ -2,6 +2,8 @@ package com.farmaciamaya.service;
 
 import com.farmaciamaya.db.Database;
 import com.farmaciamaya.model.Money;
+import com.farmaciamaya.model.Payment;
+import com.farmaciamaya.model.PaymentMethod;
 import com.farmaciamaya.model.Returns.ReturnLine;
 import com.farmaciamaya.model.Returns.ReturnReceipt;
 import com.farmaciamaya.model.Returns.SaleDetail;
@@ -30,7 +32,8 @@ import java.util.Optional;
  *   <li>No se puede devolver más de lo vendido en cada renglón, contando devoluciones anteriores.</li>
  *   <li>Siempre las autoriza un administrador activo y llevan un motivo.</li>
  *   <li>Si los productos están en buen estado, regresan a su lote original; si no, son merma.</li>
- *   <li>El dinero sale de la caja de quien registra la devolución, así que se resta en su corte.</li>
+ *   <li>Si el reembolso es en efectivo, sale de la caja de quien registra la devolución y se resta en su
+ *       corte. Los reembolsos a tarjeta o por transferencia no afectan el efectivo.</li>
  * </ul>
  */
 public final class ReturnService {
@@ -81,12 +84,17 @@ public final class ReturnService {
      * Registra la devolución.
      *
      * @param quantities piezas a devolver por renglón de venta (saleItemId → cantidad); los ceros se ignoran
-     * @param restock    true si los productos están en buen estado y regresan a su lote
-     * @param cashier    quien entrega el dinero de su caja
-     * @param authorizer administrador que autoriza
+     * @param restock      true si los productos están en buen estado y regresan a su lote
+     * @param refundMethod cómo se reembolsa; solo el efectivo sale de la caja
+     * @param cashier      quien registra la devolución (y entrega el efectivo, si es en efectivo)
+     * @param authorizer   administrador que autoriza
      */
     public ReturnReceipt registerReturn(long saleId, Map<Long, Integer> quantities, String reason,
-                                        boolean restock, User cashier, User authorizer) {
+                                        boolean restock, PaymentMethod refundMethod,
+                                        User cashier, User authorizer) {
+        if (refundMethod == null) {
+            throw new AppException("Indica cómo se hace el reembolso.");
+        }
         String cleanReason = reason == null ? "" : reason.trim();
         if (cleanReason.isEmpty()) {
             throw new AppException("Escribe el motivo de la devolución.");
@@ -136,8 +144,9 @@ public final class ReturnService {
             long returnId;
             try (PreparedStatement ps = c.prepareStatement(
                     "INSERT INTO returns (sale_id, user_id, authorized_by, created_at, reason, restocked,"
-                            + " total_cents, tax_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            + " total_cents, tax_cents, refund_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(9, refundMethod.name());
                 ps.setLong(1, saleId);
                 ps.setLong(2, cashier.id());
                 ps.setLong(3, authorizer.id());
@@ -169,7 +178,7 @@ public final class ReturnService {
                 }
             }
             return new ReturnReceipt(returnId, saleId, now, cashier.fullName(), authorizer.fullName(),
-                    cleanReason, restock, receiptLines, total, tax);
+                    cleanReason, restock, refundMethod, receiptLines, total, tax);
         });
     }
 
@@ -214,6 +223,16 @@ public final class ReturnService {
                 returned = rs.getLong(1);
             }
         }
-        return Optional.of(new SaleDetail(saleId, createdAt, cashier, total, returned, lines));
+        List<Payment> payments = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT method, amount_cents, reference FROM sale_payments WHERE sale_id = ? ORDER BY id")) {
+            ps.setLong(1, saleId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    payments.add(new Payment(PaymentMethod.valueOf(rs.getString(1)), rs.getLong(2), rs.getString(3)));
+                }
+            }
+        }
+        return Optional.of(new SaleDetail(saleId, createdAt, cashier, total, returned, lines, payments));
     }
 }

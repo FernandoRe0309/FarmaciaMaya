@@ -3,6 +3,7 @@ package com.farmaciamaya.service;
 import com.farmaciamaya.db.Database;
 import com.farmaciamaya.model.Cart;
 import com.farmaciamaya.model.Lot;
+import com.farmaciamaya.model.PaymentMethod;
 import com.farmaciamaya.model.Product;
 import com.farmaciamaya.model.Reports.Summary;
 import com.farmaciamaya.model.Returns.ReturnReceipt;
@@ -72,7 +73,7 @@ class ReturnServiceTest {
         assertEquals(7, inventory.availableStock(paracetamol.id()));
 
         ReturnReceipt receipt = returns.registerReturn(saleId, Map.of(line.saleItemId(), 2),
-                "Cliente compró de más", true, cajero, admin);
+                "Cliente compró de más", true, PaymentMethod.EFECTIVO, cajero, admin);
 
         assertEquals(5_000, receipt.totalCents());
         assertEquals(0, receipt.taxCents());
@@ -86,7 +87,7 @@ class ReturnServiceTest {
     void discardedProductsDoNotReturnToStock() {
         SaleLine line = lineOf("Crema");
         ReturnReceipt receipt = returns.registerReturn(saleId, Map.of(line.saleItemId(), 1),
-                "Empaque dañado", false, cajero, admin);
+                "Empaque dañado", false, PaymentMethod.EFECTIVO, cajero, admin);
 
         assertEquals(11_600, receipt.totalCents());
         assertEquals(1_600, receipt.taxCents());
@@ -97,10 +98,10 @@ class ReturnServiceTest {
     @Test
     void cannotReturnMoreThanWasSold() {
         SaleLine line = lineOf("Paracetamol");
-        returns.registerReturn(saleId, Map.of(line.saleItemId(), 2), "Primera", true, cajero, admin);
+        returns.registerReturn(saleId, Map.of(line.saleItemId(), 2), "Primera", true, PaymentMethod.EFECTIVO, cajero, admin);
 
         AppException error = assertThrows(AppException.class, () ->
-                returns.registerReturn(saleId, Map.of(line.saleItemId(), 2), "Segunda", true, cajero, admin));
+                returns.registerReturn(saleId, Map.of(line.saleItemId(), 2), "Segunda", true, PaymentMethod.EFECTIVO, cajero, admin));
         assertTrue(error.getMessage().contains("solo se pueden devolver 1"));
         assertEquals(9, inventory.availableStock(paracetamol.id()), "el intento fallido no cambia nada");
     }
@@ -111,7 +112,7 @@ class ReturnServiceTest {
         Map<Long, Integer> all = new java.util.HashMap<>();
         sale.lines().forEach(l -> all.put(l.saleItemId(), l.returnable()));
 
-        ReturnReceipt receipt = returns.registerReturn(saleId, all, "Cobro equivocado", true, admin, admin);
+        ReturnReceipt receipt = returns.registerReturn(saleId, all, "Cobro equivocado", true, PaymentMethod.EFECTIVO, admin, admin);
 
         assertEquals(sale.totalCents(), receipt.totalCents());
         SaleDetail after = returns.findSale(saleId).orElseThrow();
@@ -125,21 +126,21 @@ class ReturnServiceTest {
     void requiresAdminReasonAndQuantities() {
         long itemId = lineOf("Paracetamol").saleItemId();
         assertThrows(AppException.class, () ->
-                returns.registerReturn(saleId, Map.of(itemId, 1), "Motivo", true, cajero, cajero));
+                returns.registerReturn(saleId, Map.of(itemId, 1), "Motivo", true, PaymentMethod.EFECTIVO, cajero, cajero));
         assertThrows(AppException.class, () ->
-                returns.registerReturn(saleId, Map.of(itemId, 1), "  ", true, cajero, admin));
+                returns.registerReturn(saleId, Map.of(itemId, 1), "  ", true, PaymentMethod.EFECTIVO, cajero, admin));
         assertThrows(AppException.class, () ->
-                returns.registerReturn(saleId, Map.of(itemId, 0), "Motivo", true, cajero, admin));
+                returns.registerReturn(saleId, Map.of(itemId, 0), "Motivo", true, PaymentMethod.EFECTIVO, cajero, admin));
         assertThrows(AppException.class, () ->
-                returns.registerReturn(saleId, Map.of(9_999L, 1), "Motivo", true, cajero, admin));
+                returns.registerReturn(saleId, Map.of(9_999L, 1), "Motivo", true, PaymentMethod.EFECTIVO, cajero, admin));
         assertThrows(AppException.class, () ->
-                returns.registerReturn(9_999, Map.of(itemId, 1), "Motivo", true, cajero, admin));
+                returns.registerReturn(9_999, Map.of(itemId, 1), "Motivo", true, PaymentMethod.EFECTIVO, cajero, admin));
     }
 
     @Test
     void cashCountAndReportsSubtractRefunds() {
         long itemId = lineOf("Crema").saleItemId();
-        returns.registerReturn(saleId, Map.of(itemId, 1), "Cliente se arrepintió", true, cajero, admin);
+        returns.registerReturn(saleId, Map.of(itemId, 1), "Cliente se arrepintió", true, PaymentMethod.EFECTIVO, cajero, admin);
 
         ReportService reports = new ReportService(db, CLOCK);
         Summary cashier = reports.cashCount(cajero, TODAY).summary();

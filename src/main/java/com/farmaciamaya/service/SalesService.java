@@ -2,6 +2,9 @@ package com.farmaciamaya.service;
 
 import com.farmaciamaya.db.Database;
 import com.farmaciamaya.model.Cart;
+import com.farmaciamaya.model.Money;
+import com.farmaciamaya.model.Payment;
+import com.farmaciamaya.model.PaymentMethod;
 import com.farmaciamaya.model.SaleReceipt;
 import com.farmaciamaya.model.User;
 
@@ -31,21 +34,54 @@ public final class SalesService {
         this.clock = clock;
     }
 
+    /** Venta pagada solo en efectivo. */
+    public SaleReceipt checkout(Cart cart, long cashTenderedCents, User cashier) {
+        return checkout(cart, List.of(), cashTenderedCents, cashier);
+    }
+
     /**
      * Registra la venta y descuenta las existencias, tomando primero de los lotes que caducan antes (FEFO).
      * Los lotes caducados nunca se venden. Si falta existencia de algún producto no se guarda nada.
+     *
+     * @param electronicPayments pagos con tarjeta o transferencia (pueden ser varios, o ninguno)
+     * @param cashTenderedCents  efectivo que entrega el cliente para cubrir el resto; el cambio sale de aquí
      */
-    public SaleReceipt checkout(Cart cart, long paidCents, User cashier) {
+    public SaleReceipt checkout(Cart cart, List<Payment> electronicPayments, long cashTenderedCents, User cashier) {
         if (cart.isEmpty()) {
             throw new AppException("La venta no tiene productos.");
         }
         long total = cart.totalCents();
-        if (paidCents < total) {
-            throw new AppException("El pago es menor que el total.");
+        List<Payment> payments = new ArrayList<>();
+        long electronic = 0;
+        for (Payment p : electronicPayments) {
+            if (p.method() == PaymentMethod.EFECTIVO) {
+                throw new AppException("El efectivo se indica aparte, con el importe que entrega el cliente.");
+            }
+            if (p.amountCents() <= 0) {
+                continue;
+            }
+            electronic += p.amountCents();
+            String reference = p.reference() == null || p.reference().isBlank() ? null : p.reference().trim();
+            payments.add(new Payment(p.method(), p.amountCents(), reference));
         }
+        if (electronic > total) {
+            throw new AppException("Con tarjeta o transferencia no se puede cobrar más que el total ("
+                    + Money.format(total) + "): no se puede dar cambio.");
+        }
+        if (cashTenderedCents < 0) {
+            throw new AppException("El efectivo no puede ser negativo.");
+        }
+        long cashDue = total - electronic;
+        if (cashTenderedCents < cashDue) {
+            throw new AppException("Faltan " + Money.format(cashDue - cashTenderedCents) + " para completar el pago.");
+        }
+        if (cashDue > 0) {
+            payments.add(Payment.cash(cashDue));
+        }
+        long change = cashTenderedCents - cashDue;
+        long paid = electronic + cashTenderedCents;
         long tax = cart.taxCents();
         long subtotal = total - tax;
-        long change = paidCents - total;
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         String today = now.toLocalDate().toString();
 
@@ -60,10 +96,20 @@ public final class SalesService {
                 ps.setLong(3, subtotal);
                 ps.setLong(4, tax);
                 ps.setLong(5, total);
-                ps.setLong(6, paidCents);
+                ps.setLong(6, paid);
                 ps.setLong(7, change);
                 ps.executeUpdate();
                 id = Database.generatedId(ps);
+            }
+            try (PreparedStatement ps = c.prepareStatement(
+                    "INSERT INTO sale_payments (sale_id, method, amount_cents, reference) VALUES (?, ?, ?, ?)")) {
+                for (Payment p : payments) {
+                    ps.setLong(1, id);
+                    ps.setString(2, p.method().name());
+                    ps.setLong(3, p.amountCents());
+                    ps.setString(4, p.reference());
+                    ps.executeUpdate();
+                }
             }
             for (Cart.Line line : cart.lines()) {
                 consumeLots(c, id, line, today);
@@ -77,7 +123,7 @@ public final class SalesService {
                     line.product().priceCents(), line.totalCents()));
         }
         return new SaleReceipt(saleId, now, cashier.fullName(), receiptLines,
-                subtotal, tax, total, paidCents, change);
+                subtotal, tax, total, List.copyOf(payments), cashTenderedCents, change);
     }
 
     private static void consumeLots(Connection c, long saleId, Cart.Line line, String today) throws SQLException {

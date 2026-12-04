@@ -47,9 +47,16 @@ public final class Reports {
     public record CashierSales(String cashier, int salesCount, long totalCents) {
     }
 
+    /** Cobrado y reembolsado con una forma de pago en el periodo. */
+    public record MethodTotal(PaymentMethod method, long collectedCents, long refundedCents) {
+        public long netCents() {
+            return collectedCents - refundedCents;
+        }
+    }
+
     /**
-     * Corte de caja de un cajero en un día. Todas las ventas son en efectivo,
-     * así que el efectivo esperado en caja es lo vendido menos lo devuelto.
+     * Corte de caja de un cajero en un día. El efectivo esperado en caja es lo cobrado en efectivo
+     * menos los reembolsos en efectivo; tarjeta y transferencia se concilian con la terminal y el banco.
      */
     public record CashCount(
             LocalDate day,
@@ -58,7 +65,17 @@ public final class Reports {
             Summary summary,
             LocalDateTime firstSale,
             LocalDateTime lastSale,
+            List<MethodTotal> byMethod,
             List<ProductSales> products) {
+
+        public MethodTotal method(PaymentMethod method) {
+            return byMethod.stream().filter(m -> m.method() == method).findFirst()
+                    .orElse(new MethodTotal(method, 0, 0));
+        }
+
+        public long expectedCashCents() {
+            return method(PaymentMethod.EFECTIVO).netCents();
+        }
 
         private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -82,8 +99,23 @@ public final class Reports {
             if (summary.returnsCount() > 0) {
                 sb.append(spread("Devoluciones (" + summary.returnsCount() + ")",
                         "-" + Money.format(summary.refundCents()))).append('\n');
+                sb.append(spread("VENTA NETA", Money.format(summary.netTotalCents()))).append('\n');
             }
-            sb.append(spread("Efectivo esperado", Money.format(summary.netTotalCents()))).append('\n');
+            sb.append(rule()).append('\n');
+            sb.append("Por forma de pago").append('\n');
+            for (PaymentMethod m : PaymentMethod.values()) {
+                MethodTotal t = method(m);
+                sb.append(spread("  " + m.label(), Money.format(t.collectedCents()))).append('\n');
+                if (t.refundedCents() > 0) {
+                    sb.append(spread("  Reembolsos " + m.label().toLowerCase(),
+                            "-" + Money.format(t.refundedCents()))).append('\n');
+                }
+            }
+            sb.append(rule()).append('\n');
+            sb.append(spread("EFECTIVO ESPERADO", Money.format(expectedCashCents()))).append('\n');
+            sb.append(spread("Tarjeta (vs. terminal)", Money.format(method(PaymentMethod.TARJETA).netCents()))).append('\n');
+            sb.append(spread("Transferencias (vs. banco)",
+                    Money.format(method(PaymentMethod.TRANSFERENCIA).netCents()))).append('\n');
             if (!products.isEmpty()) {
                 sb.append(rule()).append('\n');
                 sb.append("Productos vendidos").append('\n');

@@ -6,6 +6,8 @@ Aplicación de escritorio (Java 21 + JavaFX + SQLite) para la caja de Farmacia M
 
 - **Punto de venta**: búsqueda por código de barras (compatible con lector), nombre o sustancia activa;
   cálculo de subtotal, IVA, total y cambio; ticket de venta que se puede imprimir.
+- **Formas de pago**: efectivo, tarjeta, transferencia o mixto (por ejemplo, parte con tarjeta y el resto
+  en efectivo). Tarjeta y transferencia llevan una referencia opcional. El cambio solo se da en efectivo.
 - **Inventario por lotes**: cada entrada de mercancía se registra con su lote y caducidad.
   Las ventas descuentan primero del lote que caduca antes (FEFO) y nunca venden lotes caducados.
   Cada venta guarda de qué lote salió cada pieza, por si hay que rastrear un lote retirado.
@@ -14,11 +16,14 @@ Aplicación de escritorio (Java 21 + JavaFX + SQLite) para la caja de Farmacia M
 - **Devoluciones y cancelaciones**: parciales o de toda la venta (botón *Devolver todo*). Las autoriza
   un administrador (si atiende un cajero, se piden usuario y contraseña del administrador) y llevan motivo.
   Los productos en buen estado regresan a su lote original; los que no se pueden revender se dan de baja.
-  No se puede devolver más de lo vendido. Se imprime una nota de devolución.
-- **Corte de caja**: cada cajero puede ver e imprimir el corte de sus ventas del día; las devoluciones
-  que entregó se restan del efectivo esperado.
+  No se puede devolver más de lo vendido. Se elige la forma de reembolso (se sugiere la misma con que
+  se pagó). Se imprime una nota de devolución.
+- **Corte de caja**: cada cajero puede ver e imprimir el corte de sus ventas del día, separado por forma
+  de pago. El efectivo esperado es lo cobrado en efectivo menos los reembolsos en efectivo; tarjeta y
+  transferencia aparecen aparte para cuadrarlas con la terminal y el banco.
 - **Reportes** (administrador): ventas por día, productos más vendidos y ventas por cajero, con
-  total, devoluciones, venta neta, IVA y ticket promedio para cualquier rango de fechas.
+  total, devoluciones, venta neta, IVA, ticket promedio y totales por forma de pago para cualquier
+  rango de fechas.
 - **Respaldos automáticos**: al abrir la app (si el último tiene más de 12 horas) y al cerrarla.
   Se conservan los 14 más recientes. El administrador también puede respaldar a mano.
 - **Usuarios y roles**: el administrador ve todo; el cajero solo el punto de venta.
@@ -33,6 +38,7 @@ Aplicación de escritorio (Java 21 + JavaFX + SQLite) para la caja de Farmacia M
 | Enter | Agregar el producto |
 | + / − | Cambiar la cantidad del producto seleccionado |
 | Supr | Quitar el producto seleccionado |
+| F5 / F6 / F7 / F8 | Cobrar en efectivo / tarjeta / transferencia / mixto |
 | F12 | Cobrar |
 
 ## Instalación en la computadora de la farmacia (Linux)
@@ -44,7 +50,7 @@ Aplicación de escritorio (Java 21 + JavaFX + SQLite) para la caja de Farmacia M
 Genera `build/dist/farmacia-maya_<versión>_amd64.deb`, que ya incluye Java. En la computadora de la farmacia:
 
 ```bash
-sudo apt install ./farmacia-maya_0.3.0_amd64.deb
+sudo apt install ./farmacia-maya_0.4.0_amd64.deb
 ```
 
 Queda en el menú de aplicaciones como **Farmacia Maya**. Para actualizar, instala el `.deb` nuevo
@@ -97,11 +103,10 @@ src/main/resources/
 src/packaging/linux/   Lanzador del menú para el .deb
 ```
 
-Para cambiar el esquema de la base de datos, crea el siguiente script (por ejemplo `V3__descripcion.sql`) y agrégalo a
+Para cambiar el esquema de la base de datos, crea el siguiente script (por ejemplo `V4__descripcion.sql`) y agrégalo a
 `Database.MIGRATIONS`. Nunca edites una migración que ya se ejecutó en la farmacia.
 
 ## Ideas para siguientes versiones
 
-- Pagos con tarjeta y transferencia en el corte de caja
 - Entrada de mercancía con proveedor y costo, para calcular utilidad
 - Copia automática de los respaldos a una memoria USB o a la nube
