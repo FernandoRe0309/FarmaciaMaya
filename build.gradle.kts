@@ -9,13 +9,14 @@ repositories {
     mavenCentral()
 }
 
-// JavaFX publica un artefacto por sistema operativo
-val javafxVersion = "21.0.6"
+// JavaFX publica un artefacto por sistema operativo y procesador (PC x86 o ARM, como la Raspberry Pi)
+val javafxVersion = "23.0.2"
+val isArm = System.getProperty("os.arch") == "aarch64"
 val javafxPlatform = System.getProperty("os.name").lowercase().let { os ->
     when {
         os.contains("win") -> "win"
-        os.contains("mac") -> if (System.getProperty("os.arch") == "aarch64") "mac-aarch64" else "mac"
-        else -> "linux"
+        os.contains("mac") -> if (isArm) "mac-aarch64" else "mac"
+        else -> if (isArm) "linux-aarch64" else "linux"
     }
 }
 

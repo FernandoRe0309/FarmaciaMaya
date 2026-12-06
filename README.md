@@ -61,6 +61,28 @@ sudo apt install ./farmacia-maya_0.5.0_amd64.deb
 Queda en el menú de aplicaciones como **Farmacia Maya**. Para actualizar, instala el `.deb` nuevo
 de la misma forma: los datos se conservan y la base de datos se actualiza sola al abrir la app.
 
+### Raspberry Pi
+
+Funciona en Raspberry Pi 4 o 5 con **Raspberry Pi OS de 64 bits con escritorio** (`uname -m` debe decir
+`aarch64`; la versión de 32 bits no sirve). Se recomiendan 4 GB de RAM o más.
+
+El instalador `.deb` se genera para el procesador de la computadora donde se compila, así que en la
+Raspberry hay que compilarlo ahí mismo:
+
+```bash
+sudo apt install -y git fakeroot binutils
+git clone git@github.com:FernandoRe0309/FarmaciaMaya.git farmacia-maya
+cd farmacia-maya
+curl https://mise.run | sh && ~/.local/bin/mise trust && ~/.local/bin/mise install   # instala Java 21
+~/.local/bin/mise exec -- ./gradlew packageDeb
+sudo apt install ./build/dist/farmacia-maya_*_arm64.deb
+```
+
+Para actualizar: `git pull`, vuelve a generar el paquete e instálalo igual.
+
+Si la ventana se ve negra o con fallas gráficas, ábrela con dibujo por software:
+`JAVA_TOOL_OPTIONS=-Dprism.order=sw /opt/farmacia-maya/bin/farmacia-maya`
+
 ### Datos y respaldos
 
 - Base de datos: `~/.farmacia-maya/farmacia.db` (en la cuenta de Linux que usa la caja)
